@@ -5,14 +5,14 @@
 
 import { Metadata, Viewport } from "next";
 import { ReactNode } from "react";
+import { siteConfig } from "@/data/site";
 
 // import StoreProvider from "@/app/StoreProvider";
 // import { Header, Main } from "@/components/features";
 
 export const metadata: Metadata = {
-  title: "お天気コーデ",
-  description:
-    "気象庁の天気・気温予報をもとに服装の目安をお知らせします。忙しい毎日にご活用ください。",
+  title: siteConfig.name,
+  description: siteConfig.description,
 };
 
 export const viewport: Viewport = {
