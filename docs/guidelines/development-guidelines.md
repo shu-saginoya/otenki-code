@@ -24,6 +24,7 @@ description: ディレクトリ構成やファイルの設置ルールや命名�
 - `hooks/`はReact依存
 - `utils/`はReact非依存
 - `lib/`は外部サービスに依存
+- `styles/`は複数のコンポーネントで共有するCSSクラスを扱う
 - コンポーネント名はPascalCase
 - フック名は`useXxx`形式
 - 単機能なら関数名と同じにする
