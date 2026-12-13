@@ -9,27 +9,30 @@ description: ディレクトリ構成やファイルの設置ルールや命名�
 アプリのファイルは`src/`ディレクトリにまとめる
 
 - `app/`: 画面とルーティング
-- `components/`: UI
-- `components/features/`: 機能ごとのUI
-- `components/ui/`: 汎用UI
+- `components/`: 共通のUI
 - `data/`: 定数・テキスト・画像の定義
-- `hooks/`: React のロジック
-- `lib/`: 共通ライブラリ
-- `styles/`: CSS ユーティリティ
-- `types/`: 型
-- `utils/`: 純粋関数
+- `features/`: 各機能
+- `features/<機能名>/`: その機能専用のUI・ロジックなど
+- `hooks/`: 共通のReactロジック
+- `lib/`: 共通のライブラリ
+- `styles/`: 共通のCSSユーティリティ
+- `types/`: 共通の型定義
+- `utils/`: 共通の純粋関数
 
 ## ファイル設置のルール
 
 - `hooks/`はReact依存
 - `utils/`はReact非依存
 - `lib/`は外部サービスに依存
+- `styles/`は複数のコンポーネントで共有するCSSクラスを扱う
 - コンポーネント名はPascalCase
 - フック名は`useXxx`形式
 - 単機能なら関数名と同じにする
 - 関連処理は`XxxUtils.ts`形式にする
 - Barrel Fileは基本設置しない
 - ただし、コンポーネント単位ではBarrel Fileを設ける
+- ある機能専用のモジュールはFeature-based構成にする
+- 各機能間の依存は避け、共有が必要なものは共有領域に置く
 
 ## コメント
 

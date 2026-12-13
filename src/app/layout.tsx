@@ -1,7 +1,7 @@
 /**
  * @file アプリケーションのページで共通して利用されるレイアウトコンポーネント
  */
-// import "./globals.css";
+import "./globals.css";
 
 import { Metadata, Viewport } from "next";
 import { ReactNode } from "react";

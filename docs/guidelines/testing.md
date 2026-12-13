@@ -26,11 +26,14 @@ description: テストの対象と進め方
 - Vitest を使用する
 - 気温帯の判定など、独立した処理の入力と結果を確認する
 - 正常な値に加え、境界値や、仕様で定めた例外的な値を確認する
+- `pnpm test` で単体テストを実行する
 
 ### UI の確認
 
 - Storybook で画面部品の表示や操作を確認する
 - 通常時だけでなく、読み込み中・エラー時など必要な状態も確認する
+- `pnpm test:storybook` で Storybook のテストを実行する
+- 初回実行前に `pnpm exec playwright install chromium` で Chromium をインストールする
 
 ### 外部サービスとの連携
 
