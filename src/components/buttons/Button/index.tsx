@@ -22,7 +22,7 @@ type ButtonProps = {
   disabled?: boolean;
   prependIcon?: Icon;
   appendIcon?: Icon;
-  onClick?: () => void;
+  onClick?: ComponentProps<"button">["onClick"];
 } & ComponentProps<"button">;
 
 /**
