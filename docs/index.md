@@ -12,4 +12,5 @@ description: コンセプト・仕様・ルールに関するドキュメント�
 - [実装ルール](./guidelines/development-guidelines.md) - ディレクトリ構成やファイルの設置ルールや命名規則
 - [運用ルール](./guidelines/workflow.md) - ブランチ・PR・コミット・レビュー・マージ
 - [テスト方針](./guidelines/testing.md) - テストの対象と進め方
+- [天気予報](./specifications/weather-forecast.md) - 天気予報の取得と表示についての仕様
 - [服装の推薦](./specifications/clothing-recommendation.md) - 服装の推薦機能についての仕様
