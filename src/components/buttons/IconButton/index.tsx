@@ -19,7 +19,7 @@ type IconButtonProps = {
   size?: FontSize;
   disabled?: boolean;
   className?: string;
-  onClick?: () => void;
+  onClick?: ComponentProps<"button">["onClick"];
 } & ComponentProps<"button">;
 
 /**
