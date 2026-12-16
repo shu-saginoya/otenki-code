@@ -25,7 +25,7 @@
     "*.tsx": "${capture}.ts",
 
     // 設定ファイルの集約
-    ".gitignore": ".editorconfig, .prettierrc, eslint.config.mjs",
+    ".gitignore": ".editorconfig, .prettierrc, eslint.config.mjs, .gitattributes",
     "next.config.ts": "next-env.d.ts",
     "package.json": "package-lock.json, yarn.lock, pnpm-lock.yaml, bun.lockb, pnpm-workspace.yaml",
     "README.md": "LICENSE",
