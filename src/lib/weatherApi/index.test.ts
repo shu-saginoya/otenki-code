@@ -1,4 +1,4 @@
-import { fetchTomorrowWeatherForecast } from "./index";
+import type { fetchTomorrowWeatherForecast as FetchTomorrowWeatherForecast } from "./index";
 
 const createForecastDay = (
   date: string,
@@ -25,14 +25,20 @@ const createResponse = (payload: unknown, status = 200) =>
 
 describe("fetchTomorrowWeatherForecast", () => {
   const mockFetch = vi.fn();
+  let fetchTomorrowWeatherForecast: typeof FetchTomorrowWeatherForecast;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-17T14:30:00Z"));
     vi.stubGlobal("fetch", mockFetch);
     vi.stubEnv("WEATHER_API_KEY", "test-api-key");
     mockFetch.mockReset();
+    ({ fetchTomorrowWeatherForecast } = await import("./index"));
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
@@ -64,7 +70,7 @@ describe("fetchTomorrowWeatherForecast", () => {
     expect(url.searchParams.get("q")).toBe("Tokyo,Japan");
     expect(url.searchParams.get("days")).toBe("2");
     expect(url.searchParams.get("lang")).toBe("ja");
-    expect(requestInit).toEqual({ next: { revalidate: 3600 } });
+    expect(requestInit).toEqual({ cache: "no-store" });
   });
 
   it("APIキーが未設定の場合はAPIを呼び出さずエラーにする", async () => {
@@ -115,5 +121,123 @@ describe("fetchTomorrowWeatherForecast", () => {
     await expect(fetchTomorrowWeatherForecast()).rejects.toThrow(
       "WeatherAPI.com returned an invalid forecast response."
     );
+  });
+
+  it("有効な予報を1時間未満は再利用し、1時間後に再取得する", async () => {
+    const payload = {
+      location: { localtime: "2026-12-17 10:00" },
+      forecast: {
+        forecastday: [createForecastDay("2026-12-18", 13, 5, "晴れ", 10)],
+      },
+    };
+    vi.setSystemTime(new Date("2026-12-17T01:00:00Z"));
+    mockFetch.mockResolvedValue(createResponse(payload));
+
+    const first = await fetchTomorrowWeatherForecast();
+    first.condition = "変更";
+    vi.setSystemTime(new Date("2026-12-17T01:59:59Z"));
+    await expect(fetchTomorrowWeatherForecast()).resolves.toMatchObject({
+      condition: "晴れ",
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(new Date("2026-12-17T02:00:00Z"));
+    mockFetch.mockResolvedValue(
+      createResponse({
+        location: { localtime: "2026-12-17 11:00" },
+        forecast: {
+          forecastday: [createForecastDay("2026-12-18", 14, 6, "雨", 60)],
+        },
+      })
+    );
+    await expect(fetchTomorrowWeatherForecast()).resolves.toMatchObject({
+      condition: "雨",
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("東京の日付が変わると1時間以内でも再取得する", async () => {
+    vi.setSystemTime(new Date("2026-12-17T14:59:00Z"));
+    mockFetch
+      .mockResolvedValueOnce(
+        createResponse({
+          location: { localtime: "2026-12-17 23:59" },
+          forecast: {
+            forecastday: [createForecastDay("2026-12-18", 13, 5, "晴れ", 10)],
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        createResponse({
+          location: { localtime: "2026-12-18 00:01" },
+          forecast: {
+            forecastday: [createForecastDay("2026-12-19", 14, 6, "雨", 60)],
+          },
+        })
+      );
+
+    await expect(fetchTomorrowWeatherForecast()).resolves.toMatchObject({
+      date: "2026-12-18",
+    });
+    vi.setSystemTime(new Date("2026-12-17T15:01:00Z"));
+    await expect(fetchTomorrowWeatherForecast()).resolves.toMatchObject({
+      date: "2026-12-19",
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("取得中に日付が変わり古い現地日付が返った場合、キャッシュせず次回再取得する", async () => {
+    vi.setSystemTime(new Date("2026-12-17T14:59:59Z"));
+    mockFetch.mockImplementationOnce(async () => {
+      vi.setSystemTime(new Date("2026-12-17T15:00:00Z"));
+      return createResponse({
+        location: { localtime: "2026-12-17 23:59" },
+        forecast: {
+          forecastday: [createForecastDay("2026-12-18", 13, 5, "晴れ", 10)],
+        },
+      });
+    });
+    mockFetch.mockResolvedValueOnce(
+      createResponse({
+        location: { localtime: "2026-12-18 00:00" },
+        forecast: {
+          forecastday: [createForecastDay("2026-12-19", 14, 6, "雨", 60)],
+        },
+      })
+    );
+
+    await expect(fetchTomorrowWeatherForecast()).rejects.toThrow(
+      "WeatherAPI.com returned an outdated Tokyo local date."
+    );
+    await expect(fetchTomorrowWeatherForecast()).resolves.toMatchObject({
+      date: "2026-12-19",
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("不正な成功応答はキャッシュせず次回再取得する", async () => {
+    mockFetch
+      .mockResolvedValueOnce(
+        createResponse({
+          location: { localtime: "2026-12-17 23:30" },
+          forecast: { forecastday: [{ date: "2026-12-18", day: {} }] },
+        })
+      )
+      .mockResolvedValueOnce(
+        createResponse({
+          location: { localtime: "2026-12-17 23:30" },
+          forecast: {
+            forecastday: [createForecastDay("2026-12-18", 13, 5, "晴れ", 10)],
+          },
+        })
+      );
+
+    await expect(fetchTomorrowWeatherForecast()).rejects.toThrow(
+      "WeatherAPI.com returned an invalid forecast response."
+    );
+    await expect(fetchTomorrowWeatherForecast()).resolves.toMatchObject({
+      date: "2026-12-18",
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 });

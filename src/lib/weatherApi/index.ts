@@ -14,8 +14,18 @@ import type {
 } from "./types";
 
 const API_URL = "https://api.weatherapi.com/v1/forecast.json";
-const CACHE_SECONDS = 60 * 60;
+const CACHE_DURATION_MS = 60 * 60 * 1000;
 const TOKYO_TIME_FORMAT = "YYYY-MM-DD HH:mm";
+const TOKYO_TIME_ZONE = "Asia/Tokyo";
+
+let cachedForecast:
+  | {
+      apiKey: string;
+      tokyoDate: string;
+      cachedAt: number;
+      forecast: DailyWeatherForecast;
+    }
+  | undefined;
 
 /**
  * オブジェクトかどうかを判定する
@@ -103,6 +113,17 @@ export const fetchTomorrowWeatherForecast =
       throw new Error("WEATHER_API_KEY is not set.");
     }
 
+    const now = Date.now();
+    const tokyoDate = dayjs(now).tz(TOKYO_TIME_ZONE).format("YYYY-MM-DD");
+    if (
+      cachedForecast?.apiKey === apiKey &&
+      cachedForecast.tokyoDate === tokyoDate &&
+      now >= cachedForecast.cachedAt &&
+      now - cachedForecast.cachedAt < CACHE_DURATION_MS
+    ) {
+      return { ...cachedForecast.forecast };
+    }
+
     const url = new URL(API_URL);
     url.search = new URLSearchParams({
       key: apiKey,
@@ -111,9 +132,7 @@ export const fetchTomorrowWeatherForecast =
       lang: "ja",
     }).toString();
 
-    const response = await fetch(url, {
-      next: { revalidate: CACHE_SECONDS },
-    });
+    const response = await fetch(url, { cache: "no-store" });
     const payload: unknown = await response.json();
 
     if (!response.ok) {
@@ -132,13 +151,21 @@ export const fetchTomorrowWeatherForecast =
       throw new Error("WeatherAPI.com returned an invalid forecast response.");
     }
 
-    const tokyoLocalTime = dayjs.tz(
+    const tokyoLocalTime = dayjs.utc(
       payload.location.localtime,
       TOKYO_TIME_FORMAT,
-      "Asia/Tokyo"
+      true
     );
     if (!tokyoLocalTime.isValid()) {
       throw new Error("WeatherAPI.com returned an invalid Tokyo local time.");
+    }
+
+    const receivedAt = Date.now();
+    const currentTokyoDate = dayjs(receivedAt)
+      .tz(TOKYO_TIME_ZONE)
+      .format("YYYY-MM-DD");
+    if (tokyoLocalTime.format("YYYY-MM-DD") !== currentTokyoDate) {
+      throw new Error("WeatherAPI.com returned an outdated Tokyo local date.");
     }
 
     const tomorrowDate = tokyoLocalTime.add(1, "day").format("YYYY-MM-DD");
@@ -151,11 +178,19 @@ export const fetchTomorrowWeatherForecast =
       );
     }
 
-    return {
+    const forecast: DailyWeatherForecast = {
       date: tomorrow.date,
       condition: tomorrow.day.condition.text,
       maxTempC: tomorrow.day.maxtemp_c,
       minTempC: tomorrow.day.mintemp_c,
       chanceOfRain: tomorrow.day.daily_chance_of_rain,
     };
+
+    cachedForecast = {
+      apiKey,
+      tokyoDate: currentTokyoDate,
+      cachedAt: receivedAt,
+      forecast,
+    };
+    return { ...forecast };
   };
