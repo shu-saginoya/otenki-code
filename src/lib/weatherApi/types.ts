@@ -15,6 +15,16 @@ export type WeatherApiForecastResponse = {
 };
 
 /**
+ * WeatherAPI.comのエラー応答
+ */
+export type WeatherApiErrorResponse = {
+  error: {
+    code: number;
+    message: string;
+  };
+};
+
+/**
  * WeatherAPI.comが返す1日分の予報
  */
 export type WeatherApiForecastDay = {
