@@ -4,9 +4,12 @@
 
 import "server-only";
 
+import { unstable_rethrow } from "next/navigation";
+
 import dayjs from "@/lib/dayjs";
 import type { DailyWeatherForecast } from "@/types/weather";
 
+import { WeatherApiError } from "./errors";
 import type {
   WeatherApiErrorResponse,
   WeatherApiForecastDay,
@@ -110,7 +113,10 @@ export const fetchTomorrowWeatherForecast =
   async (): Promise<DailyWeatherForecast> => {
     const apiKey = process.env.WEATHER_API_KEY;
     if (!apiKey) {
-      throw new Error("WEATHER_API_KEY is not set.");
+      throw new WeatherApiError(
+        "missing_api_key",
+        "WEATHER_API_KEY is not set."
+      );
     }
 
     const now = Date.now();
@@ -132,23 +138,56 @@ export const fetchTomorrowWeatherForecast =
       lang: "ja",
     }).toString();
 
-    const response = await fetch(url, { cache: "no-store" });
-    const payload: unknown = await response.json();
+    let response: Response;
+    try {
+      response = await fetch(url, { cache: "no-store" });
+    } catch (error) {
+      unstable_rethrow(error);
+      throw new WeatherApiError(
+        "network_error",
+        "WeatherAPI.com request failed."
+      );
+    }
+
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      unstable_rethrow(error);
+      if (!response.ok) {
+        throw new WeatherApiError(
+          "api_error",
+          `WeatherAPI.com request failed with status ${response.status}.`,
+          { httpStatus: response.status }
+        );
+      }
+      throw new WeatherApiError(
+        "invalid_response",
+        "WeatherAPI.com returned an invalid forecast response."
+      );
+    }
 
     if (!response.ok) {
       if (isWeatherApiErrorResponse(payload)) {
-        throw new Error(
-          `WeatherAPI.com error ${payload.error.code}: ${payload.error.message}`
+        throw new WeatherApiError(
+          "api_error",
+          `WeatherAPI.com error ${payload.error.code}: ${payload.error.message}`,
+          { httpStatus: response.status, apiCode: payload.error.code }
         );
       }
 
-      throw new Error(
-        `WeatherAPI.com request failed with status ${response.status}.`
+      throw new WeatherApiError(
+        "api_error",
+        `WeatherAPI.com request failed with status ${response.status}.`,
+        { httpStatus: response.status }
       );
     }
 
     if (!isWeatherApiForecastResponse(payload)) {
-      throw new Error("WeatherAPI.com returned an invalid forecast response.");
+      throw new WeatherApiError(
+        "invalid_response",
+        "WeatherAPI.com returned an invalid forecast response."
+      );
     }
 
     const tokyoLocalTime = dayjs.utc(
@@ -157,7 +196,10 @@ export const fetchTomorrowWeatherForecast =
       true
     );
     if (!tokyoLocalTime.isValid()) {
-      throw new Error("WeatherAPI.com returned an invalid Tokyo local time.");
+      throw new WeatherApiError(
+        "invalid_response",
+        "WeatherAPI.com returned an invalid Tokyo local time."
+      );
     }
 
     const receivedAt = Date.now();
@@ -165,7 +207,10 @@ export const fetchTomorrowWeatherForecast =
       .tz(TOKYO_TIME_ZONE)
       .format("YYYY-MM-DD");
     if (tokyoLocalTime.format("YYYY-MM-DD") !== currentTokyoDate) {
-      throw new Error("WeatherAPI.com returned an outdated Tokyo local date.");
+      throw new WeatherApiError(
+        "outdated_date",
+        "WeatherAPI.com returned an outdated Tokyo local date."
+      );
     }
 
     const tomorrowDate = tokyoLocalTime.add(1, "day").format("YYYY-MM-DD");
@@ -173,7 +218,8 @@ export const fetchTomorrowWeatherForecast =
       (forecastDay) => forecastDay.date === tomorrowDate
     );
     if (!tomorrow) {
-      throw new Error(
+      throw new WeatherApiError(
+        "missing_forecast",
         `WeatherAPI.com did not return a forecast for ${tomorrowDate}.`
       );
     }

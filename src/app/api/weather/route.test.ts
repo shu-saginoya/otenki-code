@@ -1,7 +1,17 @@
+import { unstable_rethrow } from "next/navigation";
+import { connection } from "next/server";
+
 import { fetchTomorrowWeatherForecast } from "@/lib/weatherApi";
+import { WeatherApiError } from "@/lib/weatherApi/errors";
 
 import { GET } from "./route";
 
+vi.mock("next/server", () => ({
+  connection: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("next/navigation", () => ({
+  unstable_rethrow: vi.fn(),
+}));
 vi.mock("@/lib/weatherApi", () => ({
   fetchTomorrowWeatherForecast: vi.fn(),
 }));
@@ -22,6 +32,7 @@ describe("天気予報API", () => {
     vi.mocked(fetchTomorrowWeatherForecast).mockResolvedValueOnce(forecast);
 
     const response = await GET();
+    expect(connection).toHaveBeenCalled();
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(await response.json()).toEqual(forecast);
@@ -29,7 +40,10 @@ describe("天気予報API", () => {
 
   it("取得失敗をクライアントに通知し、詳細を露出しない", async () => {
     vi.mocked(fetchTomorrowWeatherForecast).mockRejectedValueOnce(
-      new Error("sensitive details")
+      new WeatherApiError("api_error", "sensitive details", {
+        httpStatus: 403,
+        apiCode: 2007,
+      })
     );
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -39,7 +53,41 @@ describe("天気予報API", () => {
     expect(await response.json()).toEqual({
       message: "天気予報を取得できませんでした。",
     });
-    expect(log).toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith("天気予報の取得に失敗しました。", {
+      kind: "api_error",
+      httpStatus: 403,
+      apiCode: 2007,
+    });
     expect(JSON.stringify(log.mock.calls)).not.toContain("sensitive details");
+  });
+
+  it("予期しないエラーの詳細はログに出さず失敗を記録する", async () => {
+    vi.mocked(fetchTomorrowWeatherForecast).mockRejectedValueOnce(
+      new Error("secret in request URL")
+    );
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await GET();
+    expect(response.status).toBe(500);
+    expect(log).toHaveBeenCalledWith("天気予報の取得に失敗しました。", {
+      kind: "unexpected_error",
+    });
+    expect(JSON.stringify(log.mock.calls)).not.toContain(
+      "secret in request URL"
+    );
+  });
+
+  it("Next.jsの内部例外は取得失敗として処理せず再送出する", async () => {
+    const internalError = new Error("Next.js internal error");
+    vi.mocked(fetchTomorrowWeatherForecast).mockRejectedValueOnce(
+      internalError
+    );
+    vi.mocked(unstable_rethrow).mockImplementationOnce(() => {
+      throw internalError;
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(GET()).rejects.toBe(internalError);
+    expect(log).not.toHaveBeenCalled();
   });
 });

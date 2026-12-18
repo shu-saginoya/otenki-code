@@ -90,9 +90,33 @@ describe("fetchTomorrowWeatherForecast", () => {
       )
     );
 
-    await expect(fetchTomorrowWeatherForecast()).rejects.toThrow(
-      "WeatherAPI.com error 2006: Invalid API key."
-    );
+    await expect(fetchTomorrowWeatherForecast()).rejects.toMatchObject({
+      message: "WeatherAPI.com error 2006: Invalid API key.",
+      kind: "api_error",
+      details: { httpStatus: 401, apiCode: 2006 },
+    });
+  });
+
+  it("通信エラーを分類し、URLなどの詳細をエラーに含めない", async () => {
+    mockFetch.mockRejectedValueOnce(new Error("secret in request URL"));
+
+    await expect(fetchTomorrowWeatherForecast()).rejects.toMatchObject({
+      kind: "network_error",
+      message: "WeatherAPI.com request failed.",
+    });
+  });
+
+  it("JSONではないエラー応答でもHTTPステータスを記録できる", async () => {
+    mockFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 503,
+      json: vi.fn().mockRejectedValue(new SyntaxError("invalid JSON")),
+    });
+
+    await expect(fetchTomorrowWeatherForecast()).rejects.toMatchObject({
+      kind: "api_error",
+      details: { httpStatus: 503 },
+    });
   });
 
   it("翌日のデータが応答にない場合はエラーにする", async () => {
