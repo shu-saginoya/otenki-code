@@ -5,6 +5,7 @@
 type WeatherApiErrorKind =
   | "missing_api_key"
   | "network_error"
+  | "timeout"
   | "api_error"
   | "invalid_response"
   | "outdated_date"

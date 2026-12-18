@@ -70,7 +70,10 @@ describe("fetchTomorrowWeatherForecast", () => {
     expect(url.searchParams.get("q")).toBe("Tokyo,Japan");
     expect(url.searchParams.get("days")).toBe("2");
     expect(url.searchParams.get("lang")).toBe("ja");
-    expect(requestInit).toEqual({ cache: "no-store" });
+    expect(requestInit).toEqual({
+      cache: "no-store",
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it("APIキーが未設定の場合はAPIを呼び出さずエラーにする", async () => {
@@ -117,6 +120,68 @@ describe("fetchTomorrowWeatherForecast", () => {
       kind: "api_error",
       details: { httpStatus: 503 },
     });
+  });
+
+  it("ヘッダー取得が10秒を超えると中断し、次回再取得できる", async () => {
+    let signal: AbortSignal | undefined;
+    mockFetch.mockImplementationOnce((_url: URL, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    });
+    const request = fetchTomorrowWeatherForecast();
+    const rejection = expect(request).rejects.toMatchObject({
+      kind: "timeout",
+    });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await rejection;
+    expect(signal?.aborted).toBe(true);
+
+    mockFetch.mockResolvedValueOnce(
+      createResponse({
+        location: { localtime: "2026-12-17 23:30" },
+        forecast: {
+          forecastday: [createForecastDay("2026-12-18", 13, 5, "晴れ", 10)],
+        },
+      })
+    );
+    await expect(fetchTomorrowWeatherForecast()).resolves.toMatchObject({
+      date: "2026-12-18",
+    });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("ヘッダー取得と本文受信を合わせて10秒を超えた場合も中断する", async () => {
+    let signal: AbortSignal | undefined;
+    mockFetch.mockImplementationOnce((_url: URL, init: RequestInit) => {
+      signal = init.signal ?? undefined;
+      return new Promise((resolve) => {
+        setTimeout(() => {
+          resolve({
+            ok: true,
+            json: () =>
+              new Promise((_resolve, reject) => {
+                signal?.addEventListener("abort", () =>
+                  reject(new Error("aborted"))
+                );
+              }),
+          });
+        }, 7_000);
+      });
+    });
+
+    const request = fetchTomorrowWeatherForecast();
+    const rejection = expect(request).rejects.toMatchObject({
+      kind: "timeout",
+    });
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(signal?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await rejection;
+    expect(signal?.aborted).toBe(true);
   });
 
   it("翌日のデータが応答にない場合はエラーにする", async () => {

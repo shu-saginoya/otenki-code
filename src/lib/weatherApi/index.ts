@@ -18,6 +18,7 @@ import type {
 
 const API_URL = "https://api.weatherapi.com/v1/forecast.json";
 const CACHE_DURATION_MS = 60 * 60 * 1000;
+const REQUEST_TIMEOUT_MS = 10 * 1000;
 const TOKYO_TIME_FORMAT = "YYYY-MM-DD HH:mm";
 const TOKYO_TIME_ZONE = "Asia/Tokyo";
 
@@ -138,33 +139,48 @@ export const fetchTomorrowWeatherForecast =
       lang: "ja",
     }).toString();
 
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let response: Response;
-    try {
-      response = await fetch(url, { cache: "no-store" });
-    } catch (error) {
-      unstable_rethrow(error);
-      throw new WeatherApiError(
-        "network_error",
-        "WeatherAPI.com request failed."
-      );
-    }
-
     let payload: unknown;
     try {
-      payload = await response.json();
-    } catch (error) {
-      unstable_rethrow(error);
-      if (!response.ok) {
+      try {
+        response = await fetch(url, {
+          cache: "no-store",
+          signal: controller.signal,
+        });
+      } catch (error) {
+        unstable_rethrow(error);
+        if (controller.signal.aborted) {
+          throw new WeatherApiError("timeout", "WeatherAPI.com timed out.");
+        }
         throw new WeatherApiError(
-          "api_error",
-          `WeatherAPI.com request failed with status ${response.status}.`,
-          { httpStatus: response.status }
+          "network_error",
+          "WeatherAPI.com request failed."
         );
       }
-      throw new WeatherApiError(
-        "invalid_response",
-        "WeatherAPI.com returned an invalid forecast response."
-      );
+
+      try {
+        payload = await response.json();
+      } catch (error) {
+        unstable_rethrow(error);
+        if (controller.signal.aborted) {
+          throw new WeatherApiError("timeout", "WeatherAPI.com timed out.");
+        }
+        if (!response.ok) {
+          throw new WeatherApiError(
+            "api_error",
+            `WeatherAPI.com request failed with status ${response.status}.`,
+            { httpStatus: response.status }
+          );
+        }
+        throw new WeatherApiError(
+          "invalid_response",
+          "WeatherAPI.com returned an invalid forecast response."
+        );
+      }
+    } finally {
+      clearTimeout(timer);
     }
 
     if (!response.ok) {
