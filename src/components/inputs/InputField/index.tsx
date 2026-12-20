@@ -27,6 +27,7 @@ export const InputField = ({
   description,
   errorMessage,
   id,
+  className,
   "aria-describedby": ariaDescribedBy,
   ...rest
 }: InputProps): JSX.Element => {
@@ -61,7 +62,11 @@ export const InputField = ({
         type={type}
         aria-invalid={hasError}
         {...(describedBy && { "aria-describedby": describedBy })}
-        className={cn(baseStyles, variants[hasError ? "error" : "default"])}
+        className={cn(
+          baseStyles,
+          variants[hasError ? "error" : "default"],
+          className
+        )}
       />
       {hasError && (
         <p id={errorId} aria-live="polite" className="text-error">
