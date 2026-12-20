@@ -18,6 +18,8 @@ import {
 import type { Color } from "@/types/color";
 
 type TabItem = {
+  /** 項目を安定して識別する任意のID */
+  id?: string;
   label: string;
   content: ReactNode;
 };
@@ -54,9 +56,9 @@ export const Tab = ({
       <TabList
         className={cn("flex gap-1 rounded-lg bg-foreground/10 p-1", className)}
       >
-        {items.map((item) => (
+        {items.map((item, index) => (
           <HUTab
-            key={item.label}
+            key={item.id ?? `${item.label}-${index}`}
             className={cn(
               "w-full rounded font-medium transition-colors overflow-hidden",
               "focus-visible:outline-none focus-visible:ring",
@@ -81,8 +83,10 @@ export const Tab = ({
         ))}
       </TabList>
       <TabPanels className="mt-4">
-        {items.map((item) => (
-          <TabPanel key={item.label}>{item.content}</TabPanel>
+        {items.map((item, index) => (
+          <TabPanel key={item.id ?? `${item.label}-${index}`}>
+            {item.content}
+          </TabPanel>
         ))}
       </TabPanels>
     </TabGroup>
