@@ -2,7 +2,7 @@ import { JSX } from "react";
 
 import { Text } from "@/components/display/Text";
 import { cn } from "@/lib/cn";
-import { colorVariantMap, ColorVariant } from "@/styles/variants/buttonStyles";
+import { colorVariantMap, ColorVariant } from "@/styles/variants/colorVariants";
 
 import type { Color } from "@/types/color";
 
