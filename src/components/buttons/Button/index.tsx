@@ -5,8 +5,10 @@ import { cn } from "@/lib/cn";
 import { iconMap, Icon } from "@/lib/reactIcons";
 import {
   colorVariantMap,
+  interactiveColorVariantMap,
   type ColorVariant,
-} from "@/styles/variants/buttonStyles";
+} from "@/styles/variants/colorVariants";
+import { buttonInteractionStyles } from "@/styles/variants/buttonInteractionStyles";
 import { fontSizeMap, FontSize } from "@/styles/maps/typographyStyles";
 import { roundedMap } from "@/styles/maps/borderStyles";
 import { paddingXMap, paddingYMap } from "@/styles/maps/spacingStyles";
@@ -55,7 +57,9 @@ export const Button = ({
     <button
       type={"button"}
       className={cn(
-        colorVariantMap[variant](color, { actionable: true }),
+        colorVariantMap[variant](color),
+        buttonInteractionStyles,
+        interactiveColorVariantMap[variant](color),
         fontSizeMap[size],
         roundedMap["full"],
         paddingXMap[4],

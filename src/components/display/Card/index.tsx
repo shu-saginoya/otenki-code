@@ -4,7 +4,7 @@ import { cn } from "@/lib/cn";
 import {
   colorVariantMap,
   type ColorVariant,
-} from "@/styles/variants/buttonStyles";
+} from "@/styles/variants/colorVariants";
 import { paddingMap, type Padding } from "@/styles/maps/spacingStyles";
 
 import type { Color } from "@/types/color";
