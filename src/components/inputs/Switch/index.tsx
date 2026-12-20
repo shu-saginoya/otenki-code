@@ -1,6 +1,8 @@
 import { Switch as HUSwitch } from "@headlessui/react";
 import { ComponentProps, JSX } from "react";
 
+import { cn } from "@/lib/cn";
+
 type SwitchProps = {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -31,10 +33,10 @@ export const Switch = ({
       checked={checked}
       onChange={onChange}
       disabled={disabled}
-      className={
-        "group inline-flex h-6 w-11 items-center rounded-full bg-disabled transition-colors disabled:cursor-not-allowed disabled:opacity-25 data-[checked]:bg-primary " +
-        (className ?? "")
-      }
+      className={cn(
+        "group inline-flex h-6 w-11 items-center rounded-full bg-disabled transition-colors disabled:cursor-not-allowed disabled:opacity-25 data-[checked]:bg-primary",
+        className
+      )}
       {...rest}
     >
       <span
