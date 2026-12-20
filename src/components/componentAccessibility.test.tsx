@@ -26,6 +26,20 @@ describe("共通コンポーネントのアクセシビリティ", () => {
     );
   });
 
+  it("InputFieldの呼び出し側クラスで既定スタイルを上書きできる", () => {
+    render(
+      <InputField
+        type="text"
+        id="styled-input"
+        className="border-error rounded-xl"
+      />
+    );
+
+    const input = screen.getByRole("textbox");
+    expect(input.className).toContain("border-error");
+    expect(input.className).toContain("rounded-xl");
+  });
+
   it("Cardに固定のregion名を付与しない", () => {
     const { container } = render(<Card>カード本文</Card>);
 
@@ -47,7 +61,7 @@ describe("共通コンポーネントのアクセシビリティ", () => {
         checked
         onChange={() => {}}
         aria-label="通知を受け取る"
-        className="custom-switch"
+        className="custom-switch bg-error h-8 w-14"
       />
     );
 
@@ -55,6 +69,12 @@ describe("共通コンポーネントのアクセシビリティ", () => {
       name: "通知を受け取る",
     });
     expect(switchButton.className).toContain("custom-switch");
+    expect(switchButton.className).toContain("bg-error");
+    expect(switchButton.className).not.toContain("bg-disabled");
+    expect(switchButton.className).toContain("h-8");
+    expect(switchButton.className).not.toContain("h-6");
+    expect(switchButton.className).toContain("w-14");
+    expect(switchButton.className).not.toContain("w-11");
   });
 
   it("Tabは重複するラベルでも安定した任意のIDで区別できる", () => {
