@@ -1,5 +1,5 @@
 /**
- * @file WeatherAPI.comから東京の翌日予報を取得する
+ * @file WeatherAPI.comから選択した地域の翌日予報を取得する
  */
 
 import "server-only";
@@ -7,6 +7,7 @@ import "server-only";
 import { unstable_rethrow } from "next/navigation";
 
 import dayjs from "@/lib/dayjs";
+import type { Region } from "@/types/region";
 import type { DailyWeatherForecast } from "@/types/weather";
 
 import { WeatherApiError } from "./errors";
@@ -19,17 +20,22 @@ import type {
 const API_URL = "https://api.weatherapi.com/v1/forecast.json";
 const CACHE_DURATION_MS = 60 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 10 * 1000;
-const TOKYO_TIME_FORMAT = "YYYY-MM-DD HH:mm";
-const TOKYO_TIME_ZONE = "Asia/Tokyo";
+const JAPAN_TIME_FORMAT = "YYYY-MM-DD HH:mm";
+const JAPAN_TIME_ZONE = "Asia/Tokyo";
 
-let cachedForecast:
-  | {
-      apiKey: string;
-      tokyoDate: string;
-      cachedAt: number;
-      forecast: DailyWeatherForecast;
-    }
-  | undefined;
+type WeatherLocation = Pick<
+  Region,
+  "municipalityCode" | "latitude" | "longitude"
+>;
+
+type CachedForecast = {
+  apiKey: string;
+  japanDate: string;
+  cachedAt: number;
+  forecast: DailyWeatherForecast;
+};
+
+const cachedForecasts = new Map<string, CachedForecast>();
 
 /**
  * オブジェクトかどうかを判定する
@@ -106,153 +112,152 @@ const isWeatherApiErrorResponse = (
   typeof value.error.message === "string";
 
 /**
- * 東京の翌日予報を取得し、アプリ内の型に変換する
+ * 選択した地域の翌日予報を取得し、アプリ内の型に変換する
  *
  * @throws APIキーが未設定の場合、API要求に失敗した場合、または応答形式が不正な場合
  */
-export const fetchTomorrowWeatherForecast =
-  async (): Promise<DailyWeatherForecast> => {
-    const apiKey = process.env.WEATHER_API_KEY;
-    if (!apiKey) {
+export const fetchTomorrowWeatherForecast = async (
+  location: WeatherLocation
+): Promise<DailyWeatherForecast> => {
+  const apiKey = process.env.WEATHER_API_KEY;
+  if (!apiKey) {
+    throw new WeatherApiError("missing_api_key", "WEATHER_API_KEY is not set.");
+  }
+
+  const now = Date.now();
+  const japanDate = dayjs(now).tz(JAPAN_TIME_ZONE).format("YYYY-MM-DD");
+  const cachedForecast = cachedForecasts.get(location.municipalityCode);
+  if (
+    cachedForecast?.apiKey === apiKey &&
+    cachedForecast.japanDate === japanDate &&
+    now >= cachedForecast.cachedAt &&
+    now - cachedForecast.cachedAt < CACHE_DURATION_MS
+  ) {
+    return { ...cachedForecast.forecast };
+  }
+
+  const url = new URL(API_URL);
+  url.search = new URLSearchParams({
+    key: apiKey,
+    q: `${location.latitude},${location.longitude}`,
+    days: "2",
+    lang: "ja",
+  }).toString();
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  let response: Response;
+  let payload: unknown;
+  try {
+    try {
+      response = await fetch(url, {
+        cache: "no-store",
+        signal: controller.signal,
+      });
+    } catch (error) {
+      unstable_rethrow(error);
+      if (controller.signal.aborted) {
+        throw new WeatherApiError("timeout", "WeatherAPI.com timed out.");
+      }
       throw new WeatherApiError(
-        "missing_api_key",
-        "WEATHER_API_KEY is not set."
+        "network_error",
+        "WeatherAPI.com request failed."
       );
     }
 
-    const now = Date.now();
-    const tokyoDate = dayjs(now).tz(TOKYO_TIME_ZONE).format("YYYY-MM-DD");
-    if (
-      cachedForecast?.apiKey === apiKey &&
-      cachedForecast.tokyoDate === tokyoDate &&
-      now >= cachedForecast.cachedAt &&
-      now - cachedForecast.cachedAt < CACHE_DURATION_MS
-    ) {
-      return { ...cachedForecast.forecast };
-    }
-
-    const url = new URL(API_URL);
-    url.search = new URLSearchParams({
-      key: apiKey,
-      q: "Tokyo,Japan",
-      days: "2",
-      lang: "ja",
-    }).toString();
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    let response: Response;
-    let payload: unknown;
     try {
-      try {
-        response = await fetch(url, {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-      } catch (error) {
-        unstable_rethrow(error);
-        if (controller.signal.aborted) {
-          throw new WeatherApiError("timeout", "WeatherAPI.com timed out.");
-        }
-        throw new WeatherApiError(
-          "network_error",
-          "WeatherAPI.com request failed."
-        );
+      payload = await response.json();
+    } catch (error) {
+      unstable_rethrow(error);
+      if (controller.signal.aborted) {
+        throw new WeatherApiError("timeout", "WeatherAPI.com timed out.");
       }
-
-      try {
-        payload = await response.json();
-      } catch (error) {
-        unstable_rethrow(error);
-        if (controller.signal.aborted) {
-          throw new WeatherApiError("timeout", "WeatherAPI.com timed out.");
-        }
-        if (!response.ok) {
-          throw new WeatherApiError(
-            "api_error",
-            `WeatherAPI.com request failed with status ${response.status}.`,
-            { httpStatus: response.status }
-          );
-        }
-        throw new WeatherApiError(
-          "invalid_response",
-          "WeatherAPI.com returned an invalid forecast response."
-        );
-      }
-    } finally {
-      clearTimeout(timer);
-    }
-
-    if (!response.ok) {
-      if (isWeatherApiErrorResponse(payload)) {
+      if (!response.ok) {
         throw new WeatherApiError(
           "api_error",
-          `WeatherAPI.com error ${payload.error.code}: ${payload.error.message}`,
-          { httpStatus: response.status, apiCode: payload.error.code }
+          `WeatherAPI.com request failed with status ${response.status}.`,
+          { httpStatus: response.status }
         );
       }
-
-      throw new WeatherApiError(
-        "api_error",
-        `WeatherAPI.com request failed with status ${response.status}.`,
-        { httpStatus: response.status }
-      );
-    }
-
-    if (!isWeatherApiForecastResponse(payload)) {
       throw new WeatherApiError(
         "invalid_response",
         "WeatherAPI.com returned an invalid forecast response."
       );
     }
+  } finally {
+    clearTimeout(timer);
+  }
 
-    const tokyoLocalTime = dayjs.utc(
-      payload.location.localtime,
-      TOKYO_TIME_FORMAT,
-      true
+  if (!response.ok) {
+    if (isWeatherApiErrorResponse(payload)) {
+      throw new WeatherApiError(
+        "api_error",
+        `WeatherAPI.com error ${payload.error.code}: ${payload.error.message}`,
+        { httpStatus: response.status, apiCode: payload.error.code }
+      );
+    }
+
+    throw new WeatherApiError(
+      "api_error",
+      `WeatherAPI.com request failed with status ${response.status}.`,
+      { httpStatus: response.status }
     );
-    if (!tokyoLocalTime.isValid()) {
-      throw new WeatherApiError(
-        "invalid_response",
-        "WeatherAPI.com returned an invalid Tokyo local time."
-      );
-    }
+  }
 
-    const receivedAt = Date.now();
-    const currentTokyoDate = dayjs(receivedAt)
-      .tz(TOKYO_TIME_ZONE)
-      .format("YYYY-MM-DD");
-    if (tokyoLocalTime.format("YYYY-MM-DD") !== currentTokyoDate) {
-      throw new WeatherApiError(
-        "outdated_date",
-        "WeatherAPI.com returned an outdated Tokyo local date."
-      );
-    }
-
-    const tomorrowDate = tokyoLocalTime.add(1, "day").format("YYYY-MM-DD");
-    const tomorrow = payload.forecast.forecastday.find(
-      (forecastDay) => forecastDay.date === tomorrowDate
+  if (!isWeatherApiForecastResponse(payload)) {
+    throw new WeatherApiError(
+      "invalid_response",
+      "WeatherAPI.com returned an invalid forecast response."
     );
-    if (!tomorrow) {
-      throw new WeatherApiError(
-        "missing_forecast",
-        `WeatherAPI.com did not return a forecast for ${tomorrowDate}.`
-      );
-    }
+  }
 
-    const forecast: DailyWeatherForecast = {
-      date: tomorrow.date,
-      condition: tomorrow.day.condition.text,
-      maxTempC: tomorrow.day.maxtemp_c,
-      minTempC: tomorrow.day.mintemp_c,
-      chanceOfRain: tomorrow.day.daily_chance_of_rain,
-    };
+  const japanLocalTime = dayjs.utc(
+    payload.location.localtime,
+    JAPAN_TIME_FORMAT,
+    true
+  );
+  if (!japanLocalTime.isValid()) {
+    throw new WeatherApiError(
+      "invalid_response",
+      "WeatherAPI.com returned an invalid Japan local time."
+    );
+  }
 
-    cachedForecast = {
-      apiKey,
-      tokyoDate: currentTokyoDate,
-      cachedAt: receivedAt,
-      forecast,
-    };
-    return { ...forecast };
+  const receivedAt = Date.now();
+  const currentJapanDate = dayjs(receivedAt)
+    .tz(JAPAN_TIME_ZONE)
+    .format("YYYY-MM-DD");
+  if (japanLocalTime.format("YYYY-MM-DD") !== currentJapanDate) {
+    throw new WeatherApiError(
+      "outdated_date",
+      "WeatherAPI.com returned an outdated Japan local date."
+    );
+  }
+
+  const tomorrowDate = japanLocalTime.add(1, "day").format("YYYY-MM-DD");
+  const tomorrow = payload.forecast.forecastday.find(
+    (forecastDay) => forecastDay.date === tomorrowDate
+  );
+  if (!tomorrow) {
+    throw new WeatherApiError(
+      "missing_forecast",
+      `WeatherAPI.com did not return a forecast for ${tomorrowDate}.`
+    );
+  }
+
+  const forecast: DailyWeatherForecast = {
+    date: tomorrow.date,
+    condition: tomorrow.day.condition.text,
+    maxTempC: tomorrow.day.maxtemp_c,
+    minTempC: tomorrow.day.mintemp_c,
+    chanceOfRain: tomorrow.day.daily_chance_of_rain,
   };
+
+  cachedForecasts.set(location.municipalityCode, {
+    apiKey,
+    japanDate: currentJapanDate,
+    cachedAt: receivedAt,
+    forecast,
+  });
+  return { ...forecast };
+};

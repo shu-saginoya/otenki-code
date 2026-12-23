@@ -23,9 +23,17 @@ const createResponse = (payload: unknown, status = 200) =>
     json: vi.fn().mockResolvedValue(payload),
   }) as unknown as Response;
 
+const region = {
+  municipalityCode: "131016",
+  latitude: 35.694003,
+  longitude: 139.753634,
+};
+
 describe("fetchTomorrowWeatherForecast", () => {
   const mockFetch = vi.fn();
-  let fetchTomorrowWeatherForecast: typeof FetchTomorrowWeatherForecast;
+  let fetchTomorrowWeatherForecast: (
+    location?: typeof region
+  ) => ReturnType<typeof FetchTomorrowWeatherForecast>;
 
   beforeEach(async () => {
     vi.resetModules();
@@ -34,7 +42,9 @@ describe("fetchTomorrowWeatherForecast", () => {
     vi.stubGlobal("fetch", mockFetch);
     vi.stubEnv("WEATHER_API_KEY", "test-api-key");
     mockFetch.mockReset();
-    ({ fetchTomorrowWeatherForecast } = await import("./index"));
+    const weatherApi = await import("./index");
+    fetchTomorrowWeatherForecast = (location = region) =>
+      weatherApi.fetchTomorrowWeatherForecast(location);
   });
 
   afterEach(() => {
@@ -43,7 +53,7 @@ describe("fetchTomorrowWeatherForecast", () => {
     vi.unstubAllEnvs();
   });
 
-  it("東京の現地日付を基準に翌日の予報を取得して変換する", async () => {
+  it("選択地域の現地日付を基準に翌日の予報を取得して変換する", async () => {
     mockFetch.mockResolvedValueOnce(
       createResponse({
         location: { localtime: "2026-12-17 23:30" },
@@ -67,7 +77,7 @@ describe("fetchTomorrowWeatherForecast", () => {
     const [requestUrl, requestInit] = mockFetch.mock.calls[0];
     const url = new URL(requestUrl);
     expect(url.searchParams.get("key")).toBe("test-api-key");
-    expect(url.searchParams.get("q")).toBe("Tokyo,Japan");
+    expect(url.searchParams.get("q")).toBe("35.694003,139.753634");
     expect(url.searchParams.get("days")).toBe("2");
     expect(url.searchParams.get("lang")).toBe("ja");
     expect(requestInit).toEqual({
@@ -245,7 +255,34 @@ describe("fetchTomorrowWeatherForecast", () => {
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 
-  it("東京の日付が変わると1時間以内でも再取得する", async () => {
+  it("異なる地域の予報キャッシュを混同しない", async () => {
+    const otherRegion = {
+      municipalityCode: "271004",
+      latitude: 34.6937,
+      longitude: 135.5023,
+    };
+    const payload = {
+      location: { localtime: "2026-12-17 10:00" },
+      forecast: {
+        forecastday: [createForecastDay("2026-12-18", 13, 5, "晴れ", 10)],
+      },
+    };
+    mockFetch.mockResolvedValue(createResponse(payload));
+
+    await fetchTomorrowWeatherForecast();
+    await fetchTomorrowWeatherForecast(otherRegion);
+    await fetchTomorrowWeatherForecast();
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(new URL(mockFetch.mock.calls[0][0]).searchParams.get("q")).toBe(
+      "35.694003,139.753634"
+    );
+    expect(new URL(mockFetch.mock.calls[1][0]).searchParams.get("q")).toBe(
+      "34.6937,135.5023"
+    );
+  });
+
+  it("日本時間の日付が変わると1時間以内でも再取得する", async () => {
     vi.setSystemTime(new Date("2026-12-17T14:59:00Z"));
     mockFetch
       .mockResolvedValueOnce(
@@ -296,7 +333,7 @@ describe("fetchTomorrowWeatherForecast", () => {
     );
 
     await expect(fetchTomorrowWeatherForecast()).rejects.toThrow(
-      "WeatherAPI.com returned an outdated Tokyo local date."
+      "WeatherAPI.com returned an outdated Japan local date."
     );
     await expect(fetchTomorrowWeatherForecast()).resolves.toMatchObject({
       date: "2026-12-19",

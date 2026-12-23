@@ -1,12 +1,23 @@
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { fn } from "storybook/test";
 
+import type { Region } from "@/types/region";
+
 import { WeatherForecastView } from "./WeatherForecastView";
+
+const region: Region = {
+  municipalityCode: "131016",
+  municipalityName: "千代田区",
+  prefectureCode: "130001",
+  prefectureName: "東京都",
+  latitude: 35.694003,
+  longitude: 139.753634,
+};
 
 const meta = {
   title: "Features/WeatherForecast",
   component: WeatherForecastView,
-  args: { onRetry: fn() },
+  args: { onRetry: fn(), onChangeRegion: fn(), region },
 } satisfies Meta<typeof WeatherForecastView>;
 
 export default meta;

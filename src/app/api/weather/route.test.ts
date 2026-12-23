@@ -6,6 +6,9 @@ import { WeatherApiError } from "@/lib/weatherApi/errors";
 
 import { GET } from "./route";
 
+const createRequest = (regionCode = "131016") =>
+  new Request(`http://localhost/api/weather?regionCode=${regionCode}`);
+
 vi.mock("next/server", () => ({
   connection: vi.fn().mockResolvedValue(undefined),
 }));
@@ -17,6 +20,10 @@ vi.mock("@/lib/weatherApi", () => ({
 }));
 
 describe("天気予報API", () => {
+  beforeEach(() => {
+    vi.mocked(fetchTomorrowWeatherForecast).mockReset();
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -31,11 +38,28 @@ describe("天気予報API", () => {
     };
     vi.mocked(fetchTomorrowWeatherForecast).mockResolvedValueOnce(forecast);
 
-    const response = await GET();
+    const response = await GET(createRequest());
     expect(connection).toHaveBeenCalled();
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(await response.json()).toEqual(forecast);
+    expect(fetchTomorrowWeatherForecast).toHaveBeenCalledWith(
+      expect.objectContaining({ municipalityCode: "131016" })
+    );
+  });
+
+  it("地域コードがない場合は天気APIを呼び出さず400を返す", async () => {
+    const response = await GET(new Request("http://localhost/api/weather"));
+
+    expect(response.status).toBe(400);
+    expect(fetchTomorrowWeatherForecast).not.toHaveBeenCalled();
+  });
+
+  it("登録されていない地域コードには404を返す", async () => {
+    const response = await GET(createRequest("999999"));
+
+    expect(response.status).toBe(404);
+    expect(fetchTomorrowWeatherForecast).not.toHaveBeenCalled();
   });
 
   it("取得失敗をクライアントに通知し、詳細を露出しない", async () => {
@@ -47,7 +71,7 @@ describe("天気予報API", () => {
     );
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const response = await GET();
+    const response = await GET(createRequest());
     expect(response.status).toBe(500);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(await response.json()).toEqual({
@@ -67,7 +91,7 @@ describe("天気予報API", () => {
     );
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const response = await GET();
+    const response = await GET(createRequest());
     expect(response.status).toBe(500);
     expect(log).toHaveBeenCalledWith("天気予報の取得に失敗しました。", {
       kind: "unexpected_error",
@@ -87,7 +111,7 @@ describe("天気予報API", () => {
     });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
-    await expect(GET()).rejects.toBe(internalError);
+    await expect(GET(createRequest())).rejects.toBe(internalError);
     expect(log).not.toHaveBeenCalled();
   });
 });
