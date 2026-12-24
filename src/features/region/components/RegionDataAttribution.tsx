@@ -1,5 +1,5 @@
 /**
- * @file 地域データの出典とライセンスを表示する
+ * @file 地域選択画面に地域データの出典とライセンスを表示する
  */
 
 export const RegionDataAttribution = () => (

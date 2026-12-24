@@ -4,7 +4,6 @@
 
 import { Button } from "@/components/buttons/Button";
 import { Card } from "@/components/display/Card";
-import { RegionDataAttribution } from "@/components/display/RegionDataAttribution";
 import dayjs from "@/lib/dayjs";
 import type { Region } from "@/types/region";
 import type { DailyWeatherForecast } from "@/types/weather";
@@ -84,9 +83,6 @@ export const WeatherForecastView = ({
           </dl>
         </div>
       )}
-      <div className="mt-4">
-        <RegionDataAttribution />
-      </div>
     </Card>
   </section>
 );

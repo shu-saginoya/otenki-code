@@ -8,13 +8,14 @@ import { FormEvent, useState } from "react";
 
 import { Button } from "@/components/buttons/Button";
 import { Card } from "@/components/display/Card";
-import { RegionDataAttribution } from "@/components/display/RegionDataAttribution";
 import {
   getMunicipalities,
   getSelectedRegion,
   prefectures,
 } from "@/features/region/utils/regionUtils";
 import type { Region } from "@/types/region";
+
+import { RegionDataAttribution } from "./RegionDataAttribution";
 
 type RegionSelectorProps = {
   currentRegion?: Region;
