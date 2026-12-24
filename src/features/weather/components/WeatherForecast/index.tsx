@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * @file 東京の翌日予報を取得し、表示する
+ * @file 選択した地域の翌日予報を取得し、表示する
  */
 
 import { useEffect, useState } from "react";
 
 import dayjs from "@/lib/dayjs";
+import type { Region } from "@/types/region";
 import type { DailyWeatherForecast } from "@/types/weather";
 import { fetcher } from "@/utils/fetchUtils";
 
@@ -15,7 +16,15 @@ import {
   type WeatherForecastState,
 } from "./WeatherForecastView";
 
-export const WeatherForecast = () => {
+type WeatherForecastProps = {
+  region: Region;
+  onChangeRegion: () => void;
+};
+
+export const WeatherForecast = ({
+  region,
+  onChangeRegion,
+}: WeatherForecastProps) => {
   const [state, setState] = useState<WeatherForecastState>({
     status: "loading",
   });
@@ -27,10 +36,16 @@ export const WeatherForecast = () => {
 
     const load = async () => {
       try {
-        const forecast = await fetcher<DailyWeatherForecast>("/api/weather", {
-          cache: "no-store",
-          signal: controller.signal,
+        const query = new URLSearchParams({
+          regionCode: region.municipalityCode,
         });
+        const forecast = await fetcher<DailyWeatherForecast>(
+          `/api/weather?${query}`,
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
         if (controller.signal.aborted) return;
 
         const expiresAt = dayjs.tz(forecast.date, "Asia/Tokyo").valueOf();
@@ -66,12 +81,19 @@ export const WeatherForecast = () => {
       controller.abort();
       if (timer !== undefined) clearTimeout(timer);
     };
-  }, [attempt]);
+  }, [attempt, region.municipalityCode]);
 
   const retry = () => {
     setState({ status: "loading" });
     setAttempt((previous) => previous + 1);
   };
 
-  return <WeatherForecastView state={state} onRetry={retry} />;
+  return (
+    <WeatherForecastView
+      state={state}
+      region={region}
+      onRetry={retry}
+      onChangeRegion={onChangeRegion}
+    />
+  );
 };

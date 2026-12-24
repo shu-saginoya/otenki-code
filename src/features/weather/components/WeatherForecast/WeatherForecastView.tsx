@@ -5,6 +5,7 @@
 import { Button } from "@/components/buttons/Button";
 import { Card } from "@/components/display/Card";
 import dayjs from "@/lib/dayjs";
+import type { Region } from "@/types/region";
 import type { DailyWeatherForecast } from "@/types/weather";
 
 export type WeatherForecastState =
@@ -15,18 +16,30 @@ export type WeatherForecastState =
 
 type WeatherForecastViewProps = {
   state: WeatherForecastState;
+  region: Region;
   onRetry: () => void;
+  onChangeRegion: () => void;
 };
 
 export const WeatherForecastView = ({
   state,
+  region,
   onRetry,
+  onChangeRegion,
 }: WeatherForecastViewProps) => (
   <section aria-labelledby="weather-heading">
-    <h2 id="weather-heading" className="mb-3 text-xl font-bold">
-      東京の天気予報
-    </h2>
+    <div className="mb-3 flex items-center justify-between gap-3">
+      <h2 id="weather-heading" className="text-xl font-bold">
+        天気予報
+      </h2>
+      <Button variant="outlined" color="primary" onClick={onChangeRegion}>
+        地域を変更
+      </Button>
+    </div>
     <Card padding={4} className="text-foreground-dark">
+      <p className="mb-4 font-bold">
+        {region.prefectureName} {region.municipalityName}
+      </p>
       {state.status === "loading" && (
         <p role="status">天気予報を読み込んでいます。</p>
       )}
